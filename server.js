@@ -61,7 +61,7 @@ function createInlineStorageMode() {
       url = url.slice(1, -1).trim();
     }
 
-    const postgresMatch = url.match(/postgres(?:ql)?:\/\/[^\s"'`]+/i);
+    const postgresMatch = url.match(new RegExp("postgres(?:ql)?://[^\\s\"'`]+", "i"));
     if (postgresMatch) url = postgresMatch[0];
 
     return url.replace(/[;,]+$/, "");
@@ -141,7 +141,7 @@ function createInlineStorageMode() {
     }
 
     if (!loggedDatabaseInfo) {
-      console.log("PostgreSQL configurado:", {
+      console.log("Configuracao PostgreSQL carregada:", {
         host: parsedUrl.hostname,
         port: parsedUrl.port,
         database: databaseName
@@ -220,6 +220,7 @@ if (!shouldUseLocalDatabase() && !hasUsableDatabaseUrl()) {
 
 const app = express();
 const PORT = process.env.PORT || 3000;
+const HOST = process.env.HOST || "0.0.0.0";
 const frontendOrigin = process.env.FRONTEND_ORIGIN || process.env.FRONTEND_ORIGI || "*";
 const frontendPathCandidates = [
   path.join(__dirname, "public"),
@@ -812,19 +813,47 @@ frontendPageFiles.forEach((fileName) => {
 
 let modularRoutesError = null;
 
+function getBackendModuleCandidates(relativePath) {
+  return [
+    path.join(__dirname, relativePath),
+    path.join(process.cwd(), relativePath),
+    path.join(process.cwd(), "solo-leveling-system", "backend", relativePath),
+    path.join(__dirname, "solo-leveling-system", "backend", relativePath)
+  ];
+}
+
+function moduleCandidateExists(candidate) {
+  return fs.existsSync(candidate)
+    || fs.existsSync(`${candidate}.js`)
+    || fs.existsSync(path.join(candidate, "index.js"));
+}
+
+function requireBackendModule(relativePath) {
+  const candidates = getBackendModuleCandidates(relativePath);
+  const resolved = candidates.find(moduleCandidateExists);
+
+  if (resolved) {
+    return require(resolved);
+  }
+
+  throw new Error(
+    `Modulo ${relativePath} nao encontrado. Envie a pasta backend/routes, backend/controllers, backend/services e backend/config no deploy.`
+  );
+}
+
 function registerModularRoutes() {
   try {
-    app.use(require("./routes/auth.routes"));
-    app.use(require("./routes/challenge.routes"));
-    app.use(require("./routes/player.routes"));
-    app.use(require("./routes/boss.routes"));
-    app.use(require("./routes/history.routes"));
-    app.use(require("./routes/ranking.routes"));
+    app.use(requireBackendModule("routes/auth.routes"));
+    app.use(requireBackendModule("routes/challenge.routes"));
+    app.use(requireBackendModule("routes/player.routes"));
+    app.use(requireBackendModule("routes/boss.routes"));
+    app.use(requireBackendModule("routes/history.routes"));
+    app.use(requireBackendModule("routes/ranking.routes"));
     console.log("Rotas modulares carregadas.");
     return true;
   } catch (error) {
     modularRoutesError = error;
-    console.error("Rotas modulares indisponiveis:", error.stack || error.message);
+    console.error("Rotas modulares indisponiveis:", error.message);
     return false;
   }
 }
@@ -1228,21 +1257,25 @@ app.use((error, req, res, next) => {
   });
 });
 
-async function startServer() {
-  const prisma = shouldUseLocalDatabase() ? null : require("./config/database");
-
+async function connectDatabase(prisma) {
   if (prisma && typeof prisma.$connect === "function") {
     try {
       await prisma.$connect();
       console.log("Conexao com PostgreSQL estabelecida.");
     } catch (error) {
-      console.error("Falha ao conectar ao PostgreSQL. Confirme o Database Name e a Connection URI no Render.");
+      console.error("Nao foi possivel conectar ao PostgreSQL. Verifique a DATABASE_URL e o Database Name no Render.");
       throw error;
     }
   }
+}
 
-  const server = app.listen(PORT, () => {
-    console.log(`Daily Hunter API online na porta ${PORT}`);
+async function startServer() {
+  const prisma = shouldUseLocalDatabase() ? null : require("./config/database");
+
+  await connectDatabase(prisma);
+
+  const server = app.listen(PORT, HOST, () => {
+    console.log(`Daily Hunter API online em ${HOST}:${PORT}`);
   });
 
   async function shutdown() {
