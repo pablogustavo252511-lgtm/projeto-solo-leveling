@@ -220,6 +220,7 @@ if (!shouldUseLocalDatabase() && !hasUsableDatabaseUrl()) {
 
 const app = express();
 const PORT = process.env.PORT || 3000;
+const HOST = process.env.HOST || "0.0.0.0";
 const frontendOrigin = process.env.FRONTEND_ORIGIN || process.env.FRONTEND_ORIGI || "*";
 const frontendPathCandidates = [
   path.join(__dirname, "public"),
@@ -593,8 +594,11 @@ function generatedAppPage(title, message) {
     function renderChallenges() {
       content.innerHTML = '<article class="card"><h2>Lista de desafios</h2><div class="list">'
         + (state.challenges.length ? state.challenges.map(challengeCard).join("") : '<p class="empty">Nenhum desafio criado.</p>')
-        + '</div></article><article class="card"><h2>Novo desafio</h2><form class="form-grid" data-challenge-form><label>Titulo<input name="title" required placeholder="Correr 2 km"></label><label>Descricao<textarea name="description" placeholder="Detalhe a missao"></textarea></label><label>Dificuldade<select name="difficulty"><option>Facil</option><option selected>Normal</option><option>Dificil</option><option>Insano</option></select></label><label>Vencimento<input name="due_date" type="date"></label><button class="button" type="submit">Criar missao</button><p class="message" data-form-message></p></form></article>';
-      document.querySelector("[data-challenge-form]").addEventListener("submit", submitChallenge);
+        + '</div></article><article class="card"><h2>Novo desafio</h2><form class="form-grid" data-challenge-form><label>Titulo<input name="title" required placeholder="Correr 2 km"></label><label>Descricao<textarea name="description" placeholder="Detalhe a missao"></textarea></label><div>Dificuldade: <strong data-difficulty>Automatica</strong></div><label>Vencimento<input name="due_date" type="date"></label><button class="button" type="submit">Criar missao</button><p class="message" data-form-message></p></form></article>';
+      const form = document.querySelector("[data-challenge-form]");
+      form.addEventListener("submit", submitChallenge);
+      form.addEventListener("input", updateDifficulty);
+      form.addEventListener("reset", updateDifficulty);
     }
 
     function renderBoss() {
@@ -648,6 +652,23 @@ function generatedAppPage(title, message) {
         localStorage.clear();
         location.href = "/login.html";
       });
+    }
+
+    function updateDifficulty(event) {
+      const form = event.currentTarget;
+      const output = form.querySelector("[data-difficulty]");
+      const title = event.type === "reset" ? "" : form.title.value.trim();
+      const description = form.description.value;
+      output.textContent = "Automatica";
+      if (!title) return;
+      api("/challenges/preview", {
+        method: "POST",
+        body: JSON.stringify({ title, description })
+      }).then(function(result) {
+        if (title === form.title.value.trim() && description === form.description.value) {
+          output.textContent = result.difficulty;
+        }
+      }).catch(function() {});
     }
 
     function submitChallenge(event) {
@@ -747,6 +768,7 @@ app.use(cors({
   credentials: frontendOrigin !== "*"
 }));
 app.use(express.json());
+const MissionXpService = require("./services/MissionXpService");
 if (frontendPath) {
   console.log(`Frontend encontrado em: ${frontendPath}`);
   app.use(express.static(frontendPath, { index: false }));
@@ -812,19 +834,47 @@ frontendPageFiles.forEach((fileName) => {
 
 let modularRoutesError = null;
 
+function getBackendModuleCandidates(relativePath) {
+  return [
+    path.join(__dirname, relativePath),
+    path.join(process.cwd(), relativePath),
+    path.join(process.cwd(), "solo-leveling-system", "backend", relativePath),
+    path.join(__dirname, "solo-leveling-system", "backend", relativePath)
+  ];
+}
+
+function moduleCandidateExists(candidate) {
+  return fs.existsSync(candidate)
+    || fs.existsSync(`${candidate}.js`)
+    || fs.existsSync(path.join(candidate, "index.js"));
+}
+
+function requireBackendModule(relativePath) {
+  const candidates = getBackendModuleCandidates(relativePath);
+  const resolved = candidates.find(moduleCandidateExists);
+
+  if (resolved) {
+    return require(resolved);
+  }
+
+  throw new Error(
+    `Modulo ${relativePath} nao encontrado. Envie a pasta backend/routes, backend/controllers, backend/services e backend/config no deploy.`
+  );
+}
+
 function registerModularRoutes() {
   try {
-    app.use(require("./routes/auth.routes"));
-    app.use(require("./routes/challenge.routes"));
-    app.use(require("./routes/player.routes"));
-    app.use(require("./routes/boss.routes"));
-    app.use(require("./routes/history.routes"));
-    app.use(require("./routes/ranking.routes"));
+    app.use(requireBackendModule("routes/auth.routes"));
+    app.use(requireBackendModule("routes/challenge.routes"));
+    app.use(requireBackendModule("routes/player.routes"));
+    app.use(requireBackendModule("routes/boss.routes"));
+    app.use(requireBackendModule("routes/history.routes"));
+    app.use(requireBackendModule("routes/ranking.routes"));
     console.log("Rotas modulares carregadas.");
     return true;
   } catch (error) {
     modularRoutesError = error;
-    console.error("Rotas modulares indisponiveis:", error.stack || error.message);
+    console.error("Rotas modulares indisponiveis:", error.message);
     return false;
   }
 }
@@ -891,52 +941,6 @@ function registerFallbackRoutes() {
     if (level >= 6 || xp >= 1000) return "C";
     if (level >= 3 || xp >= 250) return "D";
     return "E";
-  }
-
-  function normalizeText(value) {
-    return String(value || "")
-      .normalize("NFD")
-      .replace(/[\u0300-\u036f]/g, "")
-      .toLowerCase();
-  }
-
-  function extractNumberBefore(text, unitPattern) {
-    const regex = new RegExp(`(\\d+(?:[,.]\\d+)?)\\s*${unitPattern}`, "i");
-    const match = text.match(regex);
-    return match ? Number(match[1].replace(",", ".")) : 0;
-  }
-
-  function calculateMissionXp(payload) {
-    const text = normalizeText(`${payload.title || ""} ${payload.description || ""}`);
-    const difficulty = payload.difficulty || "normal";
-    let xp = 10;
-
-    const categories = [
-      { words: ["correr", "corrida", "run"], base: 12 },
-      { words: ["flexao", "flexoes", "push"], base: 12 },
-      { words: ["estudar", "estudo", "curso", "ler", "leitura"], base: 8 },
-      { words: ["treinar", "academia", "musculacao", "exercicio"], base: 16 },
-      { words: ["limpar", "arrumar", "organizar"], base: 10 },
-      { words: ["trabalhar", "projeto", "programar", "codigo"], base: 16 },
-      { words: ["meditar", "alongar", "respirar"], base: 8 }
-    ];
-
-    for (const rule of categories) {
-      if (rule.words.some((word) => text.includes(word))) {
-        xp = Math.max(xp, rule.base);
-      }
-    }
-
-    xp += Math.min(extractNumberBefore(text, "km|quilometros?") * 4, 40);
-    xp += Math.min(extractNumberBefore(text, "min|mins|minutos?") * 0.22, 30);
-    xp += Math.min(extractNumberBefore(text, "h|hora|horas") * 18, 45);
-    xp += Math.min(extractNumberBefore(text, "flexoes?|abdominais?|agachamentos?|repeticoes?|reps?") * 0.25, 35);
-
-    if (text.includes("dificil") || text.includes("intenso") || text.includes("pesado")) xp += 8;
-
-    const multipliers = { facil: 0.85, normal: 1, dificil: 1.25 };
-    const calculated = Math.round((xp * (multipliers[difficulty] || 1)) / 5) * 5;
-    return Math.min(Math.max(calculated, 5), 120);
   }
 
   function auth(req, res, next) {
@@ -1065,6 +1069,10 @@ function registerFallbackRoutes() {
     res.json(list);
   });
 
+  app.post("/challenges/preview", auth, (req, res) => {
+    res.json(MissionXpService.calculate(req.body));
+  });
+
   app.post("/challenges", auth, (req, res) => {
     if (!req.body.title || !req.body.title.trim()) return res.status(400).json({ message: "Titulo do desafio e obrigatorio." });
     const challenge = {
@@ -1072,8 +1080,7 @@ function registerFallbackRoutes() {
       user_id: req.user.id,
       title: req.body.title.trim(),
       description: req.body.description || "",
-      difficulty: req.body.difficulty || "normal",
-      xp_reward: calculateMissionXp(req.body),
+      ...MissionXpService.calculate(req.body),
       status: "pendente",
       due_date: parseMissionDueDate(req.body.due_date).toISOString(),
       created_at: now(),
@@ -1093,11 +1100,10 @@ function registerFallbackRoutes() {
     Object.assign(challenge, {
       title: req.body.title !== undefined ? req.body.title.trim() : challenge.title,
       description: req.body.description !== undefined ? req.body.description : challenge.description,
-      difficulty: req.body.difficulty !== undefined ? req.body.difficulty : challenge.difficulty,
       due_date: req.body.due_date !== undefined ? parseMissionDueDate(req.body.due_date).toISOString() : challenge.due_date,
       updated_at: now()
     });
-    challenge.xp_reward = calculateMissionXp(challenge);
+    Object.assign(challenge, MissionXpService.calculate(challenge));
     registerHistory(req.db, req.user.id, "desafio_editado", `Desafio editado: ${challenge.title}.`, 0);
     writeDb(req.db);
     res.json(challenge);
@@ -1245,8 +1251,8 @@ async function startServer() {
 
   await connectDatabase(prisma);
 
-  const server = app.listen(PORT, () => {
-    console.log(`Daily Hunter API online na porta ${PORT}`);
+  const server = app.listen(PORT, HOST, () => {
+    console.log(`Daily Hunter API online em ${HOST}:${PORT}`);
   });
 
   async function shutdown() {

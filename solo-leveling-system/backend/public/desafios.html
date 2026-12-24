@@ -36,13 +36,10 @@
         <form data-challenge-form class="form-stack">
           <label>Titulo<input name="title" required placeholder="Correr 2 km"></label>
           <label>Descricao<textarea name="description" rows="4" placeholder="Detalhe a missao"></textarea></label>
-          <label>Dificuldade
-            <select name="difficulty">
-              <option value="facil">Facil</option>
-              <option value="normal" selected>Normal</option>
-              <option value="dificil">Dificil</option>
-            </select>
-          </label>
+          <div class="xp-analysis-box">
+            <span>Dificuldade</span>
+            <strong data-difficulty aria-live="polite">Automática</strong>
+          </div>
           <div class="xp-analysis-box">
             <span>Recompensa XP</span>
             <strong>Calculada automaticamente</strong>
@@ -58,6 +55,6 @@
     </section>
   </main>
   <script src="js/api.js"></script>
-  <script src="js/desafios.js"></script>
+  <script src="js/desafios.js?v=2"></script>
 </body>
 </html>

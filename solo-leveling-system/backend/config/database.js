@@ -175,8 +175,11 @@ if (useLocalDatabase) {
   database = require("./localDatabase");
 } else {
   assertDatabaseReadyForPrisma();
+  const connectionString = getDatabaseUrl();
   const { PrismaClient } = require("@prisma/client");
-  database = new PrismaClient();
+  const { PrismaPg } = require("@prisma/adapter-pg");
+  const adapter = new PrismaPg({ connectionString });
+  database = new PrismaClient({ adapter });
 }
 
 module.exports = database;
