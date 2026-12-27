@@ -10,14 +10,6 @@ class BossController {
     }
   }
 
-  static async store(req, res, next) {
-    try {
-      const boss = await BossService.create(req.user.id, req.body);
-      return res.status(201).json(boss);
-    } catch (error) {
-      return next(error);
-    }
-  }
 
   static async defeat(req, res, next) {
     try {

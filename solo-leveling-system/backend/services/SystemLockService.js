@@ -125,8 +125,8 @@ async function restorePrematureFailures(userId) {
   }
 }
 
-async function createPenaltyBoss(user, challenge) {
-  const existing = await prisma.boss.findFirst({
+async function createPenaltyBoss(user, challenge, db) {
+  const existing = await db.boss.findFirst({
     where: {
       user_id: user.id,
       challenge_id: challenge.id,
@@ -140,7 +140,7 @@ async function createPenaltyBoss(user, challenge) {
   const base = defaultBossForLevel(user.level);
   const reason = `Missao vencida: ${challenge.title}. Enfrente o boss para desbloquear o sistema.`;
 
-  const boss = await prisma.boss.create({
+  const boss = await db.boss.create({
     data: {
       user_id: user.id,
       challenge_id: challenge.id,
@@ -156,11 +156,22 @@ async function createPenaltyBoss(user, challenge) {
     }
   });
 
-  await HistoryService.register(user.id, "boss_bloqueio", reason, 0);
+  await HistoryService.register(user.id, "boss_bloqueio", reason, 0, db);
   return boss;
 }
 
 class SystemLockService {
+  static async processOverdueChallenges() {
+    const pending = await prisma.challenge.findMany({
+      where: { status: "pendente" },
+      select: { user_id: true, due_date: true }
+    });
+    const owners = new Set(pending.filter(item => isExpired(item.due_date)).map(item => item.user_id));
+    for (const userId of owners) {
+      await this.syncPenaltyState(userId);
+    }
+  }
+
   static async syncPenaltyState(userId) {
     await restorePrematureFailures(userId);
 
@@ -176,26 +187,26 @@ class SystemLockService {
     });
 
     const overdueChallenges = pendingChallenges.filter((challenge) => isExpired(challenge.due_date));
-    let currentUser = user;
-
     for (const challenge of overdueChallenges) {
-      const { count } = await prisma.challenge.updateMany({
-        where: { id: challenge.id, status: "pendente", due_date: challenge.due_date },
-        data: { status: "falhou" }
-      });
-      if (!count) continue;
+      const expire = async (db) => {
+        const { count } = await db.challenge.updateMany({
+          where: { id: challenge.id, status: "pendente", due_date: challenge.due_date },
+          data: { status: "falhou" }
+        });
+        if (!count) return;
 
-      const penalty = Math.max(Math.ceil(Number(challenge.xp_reward || 0) / 2), 5);
-      const nextXp = Math.max(Number(currentUser.xp || 0) - penalty, 0);
-      const nextRank = calculateRank(currentUser.level, nextXp);
-
-      currentUser = await prisma.user.update({
-        where: { id: userId },
-        data: { xp: nextXp, rank: nextRank }
-      });
-
-      await HistoryService.register(userId, "missao_vencida", `Missao Falhou por vencimento: ${challenge.title}.`, -penalty);
-      await createPenaltyBoss(currentUser, challenge);
+        const current = await db.user.findUnique({ where: { id: userId } });
+        const penalty = Math.min(current.xp, Math.max(Math.ceil(challenge.xp_reward / 2), 5));
+        const xp = current.xp - penalty;
+        const updated = await db.user.update({
+          where: { id: userId },
+          data: { xp, rank: calculateRank(current.level, xp) }
+        });
+        await HistoryService.register(userId, "missao_vencida", `Missao Falhou por vencimento: ${challenge.title}.`, -penalty, db);
+        await createPenaltyBoss(updated, challenge, db);
+      };
+      if (prisma.$transaction) await prisma.$transaction(expire);
+      else await expire(prisma);
     }
 
     const activeLockBosses = await prisma.boss.findMany({

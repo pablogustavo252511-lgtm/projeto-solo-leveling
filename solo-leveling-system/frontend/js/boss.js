@@ -4,8 +4,9 @@ let currentBosses = [];
 
 async function loadBosses() {
   try {
-    await checkSystemLock("boss");
+    const status = await checkSystemLock("boss");
     const bosses = await apiRequest("/boss");
+    if (status.locked) showMessage(status.lock_message, "error");
     currentBosses = bosses;
     renderBosses(bosses);
   } catch (error) {
@@ -42,16 +43,6 @@ function renderBosses(bosses) {
   `).join("");
 }
 
-async function spawnBoss() {
-  try {
-    await apiRequest("/boss", { method: "POST", body: JSON.stringify({}) });
-    showMessage("Boss Spawnado.", "success");
-    await loadBosses();
-    await syncSessionUser();
-  } catch (error) {
-    showMessage(error.message, "error");
-  }
-}
 
 async function defeatBoss(id) {
   try {
@@ -95,5 +86,7 @@ async function deleteBoss(id) {
   }
 }
 
-document.querySelector("[data-spawn-boss]").addEventListener("click", spawnBoss);
+setInterval(() => {
+  if (!document.hidden) loadBosses();
+}, 60000);
 loadBosses();

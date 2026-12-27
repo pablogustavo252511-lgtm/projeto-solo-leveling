@@ -604,7 +604,7 @@ function generatedAppPage(title, message) {
     function renderBoss() {
       content.innerHTML = '<article class="card"><h2>Bosses</h2><div class="list">'
         + (state.bosses.length ? state.bosses.map(bossCard).join("") : '<p class="empty">Nenhum boss encontrado.</p>')
-        + '</div></article><article class="card"><h2>Portal de ameaca</h2><p class="subtitle">Gere um boss quando precisar recuperar disciplina ou pagar uma penalidade.</p><button class="button" data-action="spawn-boss">Spawnar boss</button><p class="message" data-form-message></p></article>';
+        + '</div></article>';
     }
 
     function renderRanking() {
@@ -695,7 +695,6 @@ function generatedAppPage(title, message) {
       let request = null;
       if (action === "complete-challenge") request = api("/challenges/" + id + "/complete", { method: "PATCH" });
       if (action === "delete-challenge" && confirm("Excluir esta missao?")) request = api("/challenges/" + id, { method: "DELETE" });
-      if (action === "spawn-boss") request = api("/boss", { method: "POST", body: JSON.stringify({}) });
       if (action === "defeat-boss") request = api("/boss/" + id + "/defeat", { method: "PATCH" });
       if (action === "fail-boss") request = api("/boss/" + id + "/fail", { method: "PATCH" });
       if (action === "delete-boss" && confirm("Excluir este boss?")) request = api("/boss/" + id, { method: "DELETE" });
@@ -972,11 +971,6 @@ function registerFallbackRoutes() {
     registerHistory(db, user.id, "xp_ganho", reason, amount);
   }
 
-  function defaultBoss(level) {
-    if (level >= 3) return ["Igris da Penalidade", 3, "dificil", 120, "150 flexoes e 8 km de corrida"];
-    if (level >= 2) return ["Cavaleiro da Falha", 2, "medio", 80, "100 flexoes e 5 km de corrida"];
-    return ["Lobo Sombrio da Disciplina", 1, "facil", 50, "50 flexoes e 3 km de corrida"];
-  }
 
   app.post("/register", async (req, res, next) => {
     try {
@@ -1146,26 +1140,6 @@ function registerFallbackRoutes() {
     res.json(req.db.bosses.filter((item) => item.user_id === req.user.id));
   });
 
-  app.post("/boss", auth, (req, res) => {
-    const [name, levelRequired, difficulty, rewardXp, penalty] = defaultBoss(req.user.level);
-    const boss = {
-      id: crypto.randomUUID(),
-      user_id: req.user.id,
-      name: req.body.name || name,
-      level_required: Number(req.body.level_required) || levelRequired,
-      difficulty: req.body.difficulty || difficulty,
-      reward_xp: Number(req.body.reward_xp) || rewardXp,
-      penalty: req.body.penalty || penalty,
-      status: "ativo",
-      time_limit: req.body.time_limit || new Date(Date.now() + 24 * 60 * 60 * 1000).toISOString(),
-      created_at: now(),
-      updated_at: now()
-    };
-    req.db.bosses.push(boss);
-    registerHistory(req.db, req.user.id, "boss_spawnado", `Boss Spawnado: ${boss.name}.`, 0);
-    writeDb(req.db);
-    res.status(201).json(boss);
-  });
 
   app.patch("/boss/:id/defeat", auth, (req, res) => {
     const boss = req.db.bosses.find((item) => item.id === req.params.id && item.user_id === req.user.id);
@@ -1257,11 +1231,28 @@ async function startServer() {
 
   await connectDatabase(prisma);
 
+  const SystemLockService = require("./services/SystemLockService");
+  let checking = false;
+  async function checkDeadlines() {
+    if (checking) return;
+    checking = true;
+    try {
+      await SystemLockService.processOverdueChallenges();
+    } catch (error) {
+      console.error("Falha ao verificar vencimentos:", error.message);
+    } finally {
+      checking = false;
+    }
+  }
+  const deadlineTimer = setInterval(checkDeadlines, 60000);
+  checkDeadlines();
+
   const server = app.listen(PORT, HOST, () => {
     console.log(`Daily Hunter API online em ${HOST}:${PORT}`);
   });
 
   async function shutdown() {
+    clearInterval(deadlineTimer);
     if (prisma && typeof prisma.$disconnect === "function") {
       await prisma.$disconnect();
     }

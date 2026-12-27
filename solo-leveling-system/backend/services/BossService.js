@@ -46,7 +46,7 @@ class BossService {
     });
   }
 
-  static async create(userId, payload = {}) {
+  static async createReplacement(userId, payload) {
     const user = await prisma.user.findUnique({ where: { id: userId } });
     if (!user) {
       const error = new Error("Usuario nao encontrado.");
@@ -132,7 +132,7 @@ class BossService {
     await HistoryService.register(userId, "boss_falhou", `Boss falhou: ${boss.name}.`, 0);
 
     if (boss.source === "overdue") {
-      const replacement = await this.create(userId, {
+      const replacement = await this.createReplacement(userId, {
         source: "overdue",
         challenge_id: boss.challenge_id,
         lock_reason: boss.lock_reason || "Derrote o boss para desbloquear o sistema."
