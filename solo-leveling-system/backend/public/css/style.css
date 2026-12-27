@@ -854,6 +854,21 @@ th {
     flex: 1 1 10rem;
   }
 
+  .landing-nav-actions a,
+  .hero-action {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-height: 50px;
+    font-size: 1.0625rem;
+    padding-inline: 1.1rem;
+  }
+
+  .hero-action {
+    min-width: 0;
+    padding-inline: 0.75rem;
+  }
+
   .gate-visual {
     min-height: 300px;
   }
