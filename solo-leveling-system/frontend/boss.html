@@ -19,13 +19,26 @@
 
     <section class="panel">
       <div class="section-heading">
-        <h2>Bosses</h2>
+        <h2>Bosses ativos</h2>
       </div>
       <div data-boss-list class="card-grid"></div>
     </section>
+
+    <section class="panel" style="margin-top: 1rem">
+      <h2 id="boss-history">Histórico de bosses</h2>
+      <p class="muted" data-history-empty>Nenhum combate encerrado.</p>
+      <div class="table-panel" data-history-table hidden>
+        <table aria-labelledby="boss-history" style="min-width: 0">
+          <thead>
+            <tr><th>Boss</th><th>Resultado</th><th>Data</th></tr>
+          </thead>
+          <tbody data-history-rows></tbody>
+        </table>
+      </div>
+    </section>
   </main>
   <script src="js/api.js"></script>
-  <script src="js/boss.js?v=4"></script>
+  <script src="js/boss.js?v=5"></script>
 </body>
 </html>
 

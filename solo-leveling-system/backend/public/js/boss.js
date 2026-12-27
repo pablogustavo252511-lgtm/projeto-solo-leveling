@@ -14,13 +14,30 @@ async function loadBosses() {
 
 
 function renderBosses(bosses) {
+  const history = bosses.filter(boss => boss.status !== "ativo")
+    .sort((a, b) => new Date(b.updated_at) - new Date(a.updated_at));
+  document.querySelector("[data-history-empty]").hidden = history.length > 0;
+  document.querySelector("[data-history-table]").hidden = history.length === 0;
+  const rows = document.querySelector("[data-history-rows]");
+  rows.replaceChildren();
+  for (const boss of history) {
+    const row = rows.insertRow();
+    row.insertCell().textContent = boss.name;
+    const result = document.createElement("span");
+    row.insertCell().append(result);
+    result.className = "status " + boss.status;
+    result.textContent = boss.status === "derrotado" ? "Derrotado" : "Falhou";
+    row.insertCell().textContent = formatDate(boss.updated_at);
+  }
+
   const target = document.querySelector("[data-boss-list]");
-  if (!bosses.length) {
-    target.innerHTML = `<p class="muted">Nenhum boss encontrado.</p>`;
+  const active = bosses.filter(boss => boss.status === "ativo");
+  if (!active.length) {
+    target.innerHTML = `<p class="muted">Nenhum boss ativo.</p>`;
     return;
   }
 
-  target.innerHTML = bosses.map((boss) => `
+  target.innerHTML = active.map((boss) => `
     <article class="boss-card ${boss.status}">
       <div class="card-topline">
         <span class="status ${boss.status}">${boss.status}</span>

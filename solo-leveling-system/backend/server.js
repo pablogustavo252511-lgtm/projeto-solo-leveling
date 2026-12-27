@@ -602,9 +602,17 @@ function generatedAppPage(title, message) {
     }
 
     function renderBoss() {
-      content.innerHTML = '<article class="card"><h2>Bosses</h2><div class="list">'
-        + (state.bosses.length ? state.bosses.map(bossCard).join("") : '<p class="empty">Nenhum boss encontrado.</p>')
-        + '</div></article>';
+      const active = state.bosses.filter(item => item.status === "ativo");
+      const history = state.bosses.filter(item => item.status !== "ativo")
+        .sort((a, b) => new Date(b.updated_at) - new Date(a.updated_at));
+      const rows = history.map(item => '<tr><td>' + html(item.name) + '</td><td>'
+        + (item.status === "derrotado" ? "Derrotado" : "Falhou") + '</td><td>'
+        + dateLabel(item.updated_at) + '</td></tr>').join("");
+      content.innerHTML = '<article class="card"><h2>Bosses ativos</h2><div class="list">'
+        + (active.length ? active.map(bossCard).join("") : '<p class="empty">Nenhum boss ativo.</p>')
+        + '</div></article><section style="margin-top: 1rem; overflow-x: auto"><h2>Histórico de bosses</h2>'
+        + (rows ? '<table style="width:100%;text-align:left"><thead><tr><th>Boss</th><th>Resultado</th><th>Data</th></tr></thead><tbody>'
+          + rows + '</tbody></table>' : '<p class="empty">Nenhum combate encerrado.</p>') + '</section>';
     }
 
     function renderRanking() {
