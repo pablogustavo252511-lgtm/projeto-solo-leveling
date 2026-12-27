@@ -12,11 +12,11 @@ async function loadRanking() {
       <tr>
         <td>#${index + 1}</td>
         <td>${hunter.nome}</td>
-        <td>${hunter.level}</td>
-        <td>${hunter.xp}</td>
-        <td>${hunter.rank}</td>
-        <td>${hunter.completed_challenges}</td>
-        <td>${hunter.defeated_bosses}</td>
+        <td data-label="Nível">${hunter.level}</td>
+        <td data-label="XP">${hunter.xp}</td>
+        <td data-label="Rank">${hunter.rank}</td>
+        <td data-label="Missões">${hunter.completed_challenges}</td>
+        <td data-label="Bosses">${hunter.defeated_bosses}</td>
       </tr>
     `).join("") || `<tr><td colspan="7">Nenhum hunter ranqueado.</td></tr>`;
   } catch (error) {

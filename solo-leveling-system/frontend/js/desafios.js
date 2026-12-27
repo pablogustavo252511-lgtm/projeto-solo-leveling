@@ -94,6 +94,9 @@ function startEdit(challengeId) {
   updateDifficulty();
   form.due_date.value = missionDueDateInputValue(challenge.due_date);
   document.querySelector("[data-form-title]").textContent = "Editar desafio";
+  if (window.matchMedia("(max-width: 680px)").matches) {
+    form.closest(".panel").scrollIntoView({ block: "start" });
+  }
 }
 
 function resetForm() {
