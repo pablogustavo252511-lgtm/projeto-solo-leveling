@@ -616,8 +616,9 @@ function generatedAppPage(title, message) {
     }
 
     function renderRanking() {
+      const ranking = state.ranking.filter(hunter => hunter.nome !== "teste");
       content.innerHTML = '<article class="card" style="grid-column:1/-1"><h2>Top Hunters</h2><div class="list">'
-        + (state.ranking.length ? state.ranking.map(function(item, index) {
+        + (ranking.length ? ranking.map(function(item, index) {
           return '<article class="list-item leader-row"><span class="place">#' + (index + 1) + '</span><div><h3>' + html(item.nome || "Hunter") + '</h3><div class="chips"><span class="chip">Nivel ' + Number(item.level || 1) + '</span><span class="chip">Rank ' + html(item.rank || "E") + '</span></div></div><strong>' + Number(item.xp || 0) + ' XP</strong></article>';
         }).join("") : '<p class="empty">Ranking vazio.</p>')
         + '</div></article>';

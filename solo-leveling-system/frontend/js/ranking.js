@@ -5,7 +5,8 @@ async function loadRanking() {
     const playerStatus = await checkSystemLock("ranking");
     if (playerStatus.locked) return;
 
-    const ranking = await apiRequest("/ranking");
+    const hunters = await apiRequest("/ranking");
+    const ranking = hunters.filter(hunter => hunter.nome !== "teste");
     const target = document.querySelector("[data-ranking]");
     target.innerHTML = ranking.map((hunter, index) => `
       <tr>
