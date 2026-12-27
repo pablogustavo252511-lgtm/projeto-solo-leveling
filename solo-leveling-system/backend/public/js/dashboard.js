@@ -62,7 +62,7 @@ function renderBossPreview(bosses) {
 
   target.innerHTML = `
     <strong>${active.name}</strong>
-    <span>${active.difficulty} - recompensa ${active.reward_xp} XP</span>
+    <span>${active.difficulty} - Sem recompensa de XP</span>
     <small>Limite: ${formatDate(active.time_limit)}</small>
   `;
 }

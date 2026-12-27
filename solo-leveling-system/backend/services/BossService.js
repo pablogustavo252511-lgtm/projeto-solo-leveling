@@ -92,19 +92,25 @@ class BossService {
       throw error;
     }
 
-    const updatedBoss = await prisma.boss.update({
-      where: { id: boss.id },
-      data: { status: "derrotado" }
-    });
-
-    const xpResult = await PlayerService.addXp(
-      userId,
-      boss.reward_xp,
-      `Boss derrotado: ${boss.name}.`
-    );
-
-    await HistoryService.register(userId, "boss_derrotado", `Boss derrotado: ${boss.name}.`, boss.reward_xp);
-    return { boss: updatedBoss, player: xpResult.user, message: "Boss derrotado" };
+    const finish = async (db) => {
+      const { count } = await db.boss.updateMany({
+        where: { id: boss.id, user_id: userId, status: "ativo" },
+        data: { status: "derrotado" }
+      });
+      if (!count) {
+        const error = new Error("Boss nao esta ativo.");
+        error.statusCode = 409;
+        throw error;
+      }
+      const updatedBoss = await db.boss.findUnique({ where: { id: boss.id } });
+      const player = await db.user.findUnique({
+        where: { id: userId },
+        select: { id: true, nome: true, email: true, level: true, xp: true, rank: true }
+      });
+      await HistoryService.register(userId, "boss_derrotado", `Boss derrotado: ${boss.name}.`, 0, db);
+      return { boss: updatedBoss, player, message: "Boss derrotado. Penalidade cumprida." };
+    };
+    return prisma.$transaction ? prisma.$transaction(finish) : finish(prisma);
   }
 
   static async fail(userId, bossId) {
@@ -119,7 +125,7 @@ class BossService {
     }
 
     const updatedBoss = await prisma.boss.update({
-      where: { id: boss.id },
+      where: { id: boss.id, status: "ativo" },
       data: { status: "falhou" }
     });
 

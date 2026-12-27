@@ -29,7 +29,7 @@ function renderBosses(bosses) {
     <article class="boss-card ${boss.status}">
       <div class="card-topline">
         <span class="status ${boss.status}">${boss.status}</span>
-        <span>${boss.reward_xp} XP</span>
+        <span>Sem recompensa de XP</span>
       </div>
       <h3>${boss.name}</h3>
       <p>${boss.penalty}</p>

@@ -573,7 +573,7 @@ function generatedAppPage(title, message) {
       return '<article class="list-item">'
         + '<header><h3>' + html(item.name) + '</h3><span class="' + itemStatusClass(item.status) + '">' + html(item.status || "ativo") + '</span></header>'
         + '<p>Penalidade: ' + html(item.penalty || "Missao de penalidade") + '</p>'
-        + '<div class="chips"><span class="chip">Nivel ' + Number(item.level_required || 1) + '</span><span class="chip">' + html(item.difficulty || "normal") + '</span><span class="chip">' + Number(item.reward_xp || 0) + ' XP</span><span class="chip">' + dateLabel(item.time_limit) + '</span></div>'
+        + '<div class="chips"><span class="chip">Nivel ' + Number(item.level_required || 1) + '</span><span class="chip">' + html(item.difficulty || "normal") + '</span><span class="chip">Sem recompensa de XP</span><span class="chip">' + dateLabel(item.time_limit) + '</span></div>'
         + '<div class="actions"><button class="button ok" data-action="defeat-boss" data-id="' + html(item.id) + '">Derrotar</button><button class="ghost-button danger" data-action="fail-boss" data-id="' + html(item.id) + '">Falhar</button><button class="ghost-button" data-action="delete-boss" data-id="' + html(item.id) + '">Excluir</button></div>'
         + '</article>';
     }
@@ -1144,10 +1144,10 @@ function registerFallbackRoutes() {
   app.patch("/boss/:id/defeat", auth, (req, res) => {
     const boss = req.db.bosses.find((item) => item.id === req.params.id && item.user_id === req.user.id);
     if (!boss) return res.status(404).json({ message: "Boss nao encontrado." });
+    if (boss.status !== "ativo") return res.status(409).json({ message: "Boss nao esta ativo." });
     boss.status = "derrotado";
     boss.updated_at = now();
-    addXp(req.db, req.user, boss.reward_xp, `Boss derrotado: ${boss.name}.`);
-    registerHistory(req.db, req.user.id, "boss_derrotado", `Boss derrotado: ${boss.name}.`, boss.reward_xp);
+    registerHistory(req.db, req.user.id, "boss_derrotado", `Boss derrotado: ${boss.name}.`, 0);
     writeDb(req.db);
     res.json({ boss, player: publicUser(req.user), message: "Boss derrotado" });
   });
