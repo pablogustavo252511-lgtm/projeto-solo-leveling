@@ -178,7 +178,12 @@ if (useLocalDatabase) {
   const connectionString = getDatabaseUrl();
   const { PrismaClient } = require("@prisma/client");
   const { PrismaPg } = require("@prisma/adapter-pg");
-  const adapter = new PrismaPg({ connectionString });
+  const adapter = new PrismaPg({
+    connectionString,
+    max: 2,
+    idleTimeoutMillis: 5000,
+    connectionTimeoutMillis: 10000
+  });
   database = new PrismaClient({ adapter });
 }
 
