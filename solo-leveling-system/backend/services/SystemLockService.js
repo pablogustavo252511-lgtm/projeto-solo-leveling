@@ -179,10 +179,11 @@ class SystemLockService {
     let currentUser = user;
 
     for (const challenge of overdueChallenges) {
-      await prisma.challenge.update({
-        where: { id: challenge.id },
+      const { count } = await prisma.challenge.updateMany({
+        where: { id: challenge.id, status: "pendente", due_date: challenge.due_date },
         data: { status: "falhou" }
       });
+      if (!count) continue;
 
       const penalty = Math.max(Math.ceil(Number(challenge.xp_reward || 0) / 2), 5);
       const nextXp = Math.max(Number(currentUser.xp || 0) - penalty, 0);

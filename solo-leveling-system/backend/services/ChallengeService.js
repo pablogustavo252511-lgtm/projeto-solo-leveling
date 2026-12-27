@@ -1,7 +1,7 @@
 const prisma = require("../config/database");
 const HistoryService = require("./HistoryService");
 const PlayerService = require("./PlayerService");
-const BossService = require("./BossService");
+const { isMissionExpired } = require("./DateService");
 const MissionXpService = require("./MissionXpService");
 const SystemLockService = require("./SystemLockService");
 
@@ -30,6 +30,14 @@ function parseMissionDueDate(value) {
     : parsed;
 }
 
+function assertPending(challenge) {
+  if (challenge.status !== "pendente" || isMissionExpired(challenge.due_date)) {
+    const error = new Error("Apenas desafios pendentes dentro do prazo podem ser editados ou concluidos.");
+    error.statusCode = 409;
+    throw error;
+  }
+}
+
 class ChallengeService {
   static async list(userId, status) {
     await SystemLockService.assertUnlocked(userId);
@@ -55,8 +63,7 @@ class ChallengeService {
         user_id: userId,
         title: payload.title.trim(),
         description: payload.description || "",
-        difficulty: payload.difficulty || "normal",
-        xp_reward: MissionXpService.calculate(payload),
+        ...MissionXpService.calculate(payload),
         status: "pendente",
         due_date: parseMissionDueDate(payload.due_date)
       }
@@ -67,8 +74,14 @@ class ChallengeService {
   }
 
   static async update(userId, challengeId, payload) {
+    if (payload.status !== undefined) {
+      const error = new Error("O status nao pode ser alterado pela edicao.");
+      error.statusCode = 400;
+      throw error;
+    }
     await SystemLockService.assertUnlocked(userId);
     const challenge = await this.findOwned(userId, challengeId);
+    assertPending(challenge);
     if (payload.title !== undefined && !payload.title.trim()) {
       const error = new Error("Titulo do desafio e obrigatorio.");
       error.statusCode = 400;
@@ -77,29 +90,24 @@ class ChallengeService {
 
     const nextTitle = payload.title !== undefined ? payload.title.trim() : challenge.title;
     const nextDescription = payload.description !== undefined ? payload.description : challenge.description;
-    const nextDifficulty = payload.difficulty !== undefined ? payload.difficulty : challenge.difficulty;
-    const shouldRecalculateXp = payload.title !== undefined
-      || payload.description !== undefined
-      || payload.difficulty !== undefined;
+    const changed = nextTitle !== challenge.title || nextDescription !== challenge.description;
 
-    const updated = await prisma.challenge.update({
-      where: { id: challenge.id },
+    const result = await prisma.challenge.updateMany({
+      where: { id: challenge.id, user_id: userId, status: "pendente" },
       data: {
         ...(payload.title !== undefined ? { title: nextTitle } : {}),
         ...(payload.description !== undefined ? { description: nextDescription } : {}),
-        ...(payload.difficulty !== undefined ? { difficulty: nextDifficulty } : {}),
-        ...(shouldRecalculateXp ? {
-          xp_reward: MissionXpService.calculate({
-            title: nextTitle,
-            description: nextDescription,
-            difficulty: nextDifficulty
-          })
-        } : {}),
-        ...(payload.status !== undefined ? { status: payload.status } : {}),
+        ...(changed ? MissionXpService.calculate({ title: nextTitle, description: nextDescription }) : {}),
         ...(payload.due_date !== undefined ? { due_date: parseMissionDueDate(payload.due_date) } : {})
       }
     });
 
+    if (!result.count) {
+      const error = new Error("O desafio deixou de estar pendente.");
+      error.statusCode = 409;
+      throw error;
+    }
+    const updated = await this.findOwned(userId, challengeId);
     await HistoryService.register(userId, "desafio_editado", `Desafio editado: ${updated.title}.`, 0);
     return updated;
   }
@@ -115,25 +123,28 @@ class ChallengeService {
   static async complete(userId, challengeId) {
     await SystemLockService.assertUnlocked(userId);
     const challenge = await this.findOwned(userId, challengeId);
-    if (challenge.status === "concluido") {
-      const error = new Error("Desafio ja foi concluido.");
-      error.statusCode = 400;
-      throw error;
-    }
+    assertPending(challenge);
 
-    const updated = await prisma.challenge.update({
-      where: { id: challenge.id },
-      data: { status: "concluido" }
-    });
+    const completePending = async (db) => {
+      const { count } = await db.challenge.updateMany({
+        where: { id: challengeId, user_id: userId, status: "pendente" },
+        data: { status: "concluido" }
+      });
+      if (!count) {
+        const error = new Error("O desafio deixou de estar pendente.");
+        error.statusCode = 409;
+        throw error;
+      }
 
-    const playerResult = await PlayerService.addXp(
-      userId,
-      updated.xp_reward,
-      `Desafio concluido: ${updated.title}.`
-    );
+      const updated = await db.challenge.findUnique({ where: { id: challengeId } });
+      const reason = `Desafio concluido: ${updated.title}.`;
+      const result = await PlayerService.addXp(userId, updated.xp_reward, reason, db);
+      await HistoryService.register(userId, "desafio_concluido", reason, 0, db);
+      const { senha, ...player } = result.user;
+      return { challenge: updated, player, message: result.message };
+    };
 
-    await HistoryService.register(userId, "desafio_concluido", `Desafio concluido: ${updated.title}.`, updated.xp_reward);
-    return { challenge: updated, player: playerResult.user, message: playerResult.message };
+    return prisma.$transaction ? prisma.$transaction(completePending) : completePending(prisma);
   }
 
   static async fail(userId, challengeId) {

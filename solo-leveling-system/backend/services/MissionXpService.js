@@ -32,7 +32,7 @@ function extractNumberBefore(text, unitPattern) {
 }
 
 class MissionXpService {
-  static calculate({ title = "", description = "", difficulty = "normal" }) {
+  static calculate({ title = "", description = "" }) {
     const text = normalizeText(`${title} ${description}`);
     let xp = 10;
 
@@ -58,10 +58,10 @@ class MissionXpService {
     if (text.includes("diario") || text.includes("consistencia")) xp += 4;
     if (text.includes("dificil") || text.includes("intenso") || text.includes("pesado")) xp += 8;
 
-    const multiplier = DIFFICULTY_MULTIPLIER[difficulty] || DIFFICULTY_MULTIPLIER.normal;
-    const calculated = Math.round((xp * multiplier) / 5) * 5;
+    const difficulty = xp < 15 ? "facil" : xp < 30 ? "normal" : "dificil";
+    const calculated = Math.round((xp * DIFFICULTY_MULTIPLIER[difficulty]) / 5) * 5;
 
-    return clamp(calculated, 5, 120);
+    return { difficulty, xp_reward: clamp(calculated, 5, 120) };
   }
 }
 

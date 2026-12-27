@@ -39,6 +39,7 @@ function writeDatabase(db) {
 function matchesWhere(item, where = {}) {
   return Object.entries(where).every(([key, value]) => {
     if (value === undefined) return true;
+    if (value instanceof Date) return item[key] === value.toISOString();
     return item[key] === value;
   });
 }
@@ -127,6 +128,16 @@ function createModel(tableName, defaults = {}) {
       db[tableName].push(item);
       writeDatabase(db);
       return item;
+    },
+
+    async updateMany({ where, data }) {
+      const db = readDatabase();
+      const matches = db[tableName].filter((entry) => matchesWhere(entry, where));
+      for (const entry of matches) {
+        Object.assign(entry, data, { updated_at: now() });
+      }
+      if (matches.length) writeDatabase(db);
+      return { count: matches.length };
     },
 
     async update({ where, data }) {

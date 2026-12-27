@@ -47,12 +47,41 @@ function renderChallenges(challenges) {
       <small>Dificuldade: ${challenge.difficulty} | Vence: ${formatMissionDueDate(challenge.due_date)}</small>
       <div class="button-row">
         <button ${challenge.status !== "pendente" ? "disabled" : ""} onclick="completeChallenge('${challenge.id}')">Concluir</button>
-        <button class="ghost-button" onclick="startEdit('${challenge.id}')">Editar</button>
+        <button class="ghost-button" ${challenge.status !== "pendente" ? "disabled" : ""} onclick="startEdit('${challenge.id}')">Editar</button>
         <button class="danger" onclick="deleteChallenge('${challenge.id}')">Excluir</button>
       </div>
     </article>
   `).join("");
 }
+
+const challengeForm = document.querySelector("[data-challenge-form]");
+const difficultyOutput = challengeForm.querySelector("[data-difficulty]");
+let previewTimer;
+
+function updateDifficulty() {
+  clearTimeout(previewTimer);
+  const title = challengeForm.title.value.trim();
+  const description = challengeForm.description.value;
+  difficultyOutput.textContent = "Automática";
+  if (!title) return;
+
+  previewTimer = setTimeout(async () => {
+    try {
+      const result = await apiRequest("/challenges/preview", {
+        method: "POST",
+        body: JSON.stringify({ title, description })
+      });
+      if (title === challengeForm.title.value.trim() && description === challengeForm.description.value) {
+        difficultyOutput.textContent = { facil: "Fácil", normal: "Normal", dificil: "Difícil" }[result.difficulty];
+      }
+    } catch {
+      // A classificação definitiva é calculada no salvamento.
+    }
+  }, 250);
+}
+
+challengeForm.title.addEventListener("input", updateDifficulty);
+challengeForm.description.addEventListener("input", updateDifficulty);
 
 function startEdit(challengeId) {
   const challenge = getChallengeById(challengeId);
@@ -62,7 +91,7 @@ function startEdit(challengeId) {
   const form = document.querySelector("[data-challenge-form]");
   form.title.value = challenge.title;
   form.description.value = challenge.description || "";
-  form.difficulty.value = challenge.difficulty;
+  updateDifficulty();
   form.due_date.value = missionDueDateInputValue(challenge.due_date);
   document.querySelector("[data-form-title]").textContent = "Editar desafio";
 }
@@ -71,6 +100,7 @@ function resetForm() {
   editingChallengeId = null;
   const form = document.querySelector("[data-challenge-form]");
   form.reset();
+  updateDifficulty();
   form.due_date.value = getTomorrowLocalInputValue();
   document.querySelector("[data-form-title]").textContent = "Novo desafio";
 }
@@ -81,7 +111,6 @@ async function submitChallenge(event) {
   const payload = {
     title: form.get("title"),
     description: form.get("description"),
-    difficulty: form.get("difficulty"),
     due_date: form.get("due_date") || getTomorrowLocalInputValue()
   };
 

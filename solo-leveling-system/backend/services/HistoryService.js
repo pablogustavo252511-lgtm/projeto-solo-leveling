@@ -1,8 +1,8 @@
 const prisma = require("../config/database");
 
 class HistoryService {
-  static async register(userId, action, description, xpEarned = 0) {
-    return prisma.history.create({
+  static async register(userId, action, description, xpEarned = 0, db = prisma) {
+    return db.history.create({
       data: {
         user_id: userId,
         action,

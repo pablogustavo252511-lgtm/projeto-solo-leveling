@@ -1095,6 +1095,10 @@ function registerFallbackRoutes() {
   app.put("/challenges/:id", auth, (req, res) => {
     const challenge = req.db.challenges.find((item) => item.id === req.params.id && item.user_id === req.user.id);
     if (!challenge) return res.status(404).json({ message: "Desafio nao encontrado." });
+    if (req.body.status !== undefined) return res.status(400).json({ message: "O status nao pode ser alterado pela edicao." });
+    if (challenge.status !== "pendente" || parseMissionDueDate(challenge.due_date) < new Date()) {
+      return res.status(409).json({ message: "Desafio encerrado." });
+    }
     if (req.body.title !== undefined && !req.body.title.trim()) return res.status(400).json({ message: "Titulo do desafio e obrigatorio." });
 
     Object.assign(challenge, {
@@ -1121,11 +1125,13 @@ function registerFallbackRoutes() {
   app.patch("/challenges/:id/complete", auth, (req, res) => {
     const challenge = req.db.challenges.find((item) => item.id === req.params.id && item.user_id === req.user.id);
     if (!challenge) return res.status(404).json({ message: "Desafio nao encontrado." });
-    if (challenge.status === "concluido") return res.status(400).json({ message: "Desafio ja foi concluido." });
+    if (challenge.status !== "pendente" || parseMissionDueDate(challenge.due_date) < new Date()) {
+      return res.status(409).json({ message: "Desafio encerrado." });
+    }
     challenge.status = "concluido";
     challenge.updated_at = now();
     addXp(req.db, req.user, challenge.xp_reward, `Desafio concluido: ${challenge.title}.`);
-    registerHistory(req.db, req.user.id, "desafio_concluido", `Desafio concluido: ${challenge.title}.`, challenge.xp_reward);
+    registerHistory(req.db, req.user.id, "desafio_concluido", `Desafio concluido: ${challenge.title}.`, 0);
     writeDb(req.db);
     res.json({ challenge, player: publicUser(req.user), message: "XP atualizado" });
   });

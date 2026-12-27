@@ -31,16 +31,18 @@ class PlayerService {
     return calculateRank(level, xp);
   }
 
-  static async addXp(userId, amount, reason) {
+  static async addXp(userId, amount, reason, db = prisma) {
     const safeAmount = Math.max(Number(amount) || 0, 0);
-    const user = await prisma.user.findUnique({ where: { id: userId } });
+    const user = db === prisma
+      ? await db.user.findUnique({ where: { id: userId } })
+      : await db.user.update({ where: { id: userId }, data: { xp: { increment: safeAmount } } });
     if (!user) {
       const error = new Error("Usuario nao encontrado.");
       error.statusCode = 404;
       throw error;
     }
 
-    let nextXp = Math.max(user.xp + safeAmount, 0);
+    const nextXp = db === prisma ? Math.max(user.xp + safeAmount, 0) : user.xp;
     let nextLevel = user.level;
     let leveledUp = false;
 
@@ -50,13 +52,13 @@ class PlayerService {
     }
 
     const nextRank = calculateRank(nextLevel, nextXp);
-    const updated = await prisma.user.update({
+    const updated = await db.user.update({
       where: { id: userId },
       data: { xp: nextXp, level: nextLevel, rank: nextRank }
     });
 
     if (safeAmount > 0) {
-      await HistoryService.register(userId, "xp_ganho", reason, safeAmount);
+      await HistoryService.register(userId, "xp_ganho", reason, safeAmount, db);
     }
 
     if (leveledUp) {
@@ -64,7 +66,8 @@ class PlayerService {
         userId,
         "level_up",
         `LEVEL UP - Hunter alcancou o nivel ${nextLevel}.`,
-        0
+        0,
+        db
       );
     }
 
