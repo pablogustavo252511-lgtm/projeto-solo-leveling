@@ -20,23 +20,7 @@ class BossController {
     }
   }
 
-  static async fail(req, res, next) {
-    try {
-      const result = await BossService.fail(req.user.id, req.params.id);
-      return res.json(result);
-    } catch (error) {
-      return next(error);
-    }
-  }
 
-  static async destroy(req, res, next) {
-    try {
-      const result = await BossService.remove(req.user.id, req.params.id);
-      return res.json(result);
-    } catch (error) {
-      return next(error);
-    }
-  }
 }
 
 module.exports = BossController;

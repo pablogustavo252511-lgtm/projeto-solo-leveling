@@ -7,7 +7,5 @@ const router = express.Router();
 router.use(authMiddleware);
 router.get("/boss", BossController.index);
 router.patch("/boss/:id/defeat", BossController.defeat);
-router.patch("/boss/:id/fail", BossController.fail);
-router.delete("/boss/:id", BossController.destroy);
 
 module.exports = router;

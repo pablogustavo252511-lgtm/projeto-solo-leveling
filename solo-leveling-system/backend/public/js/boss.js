@@ -1,22 +1,17 @@
 mountAppShell("boss");
 
-let currentBosses = [];
 
 async function loadBosses() {
   try {
     const status = await checkSystemLock("boss");
     const bosses = await apiRequest("/boss");
     if (status.locked) showMessage(status.lock_message, "error");
-    currentBosses = bosses;
     renderBosses(bosses);
   } catch (error) {
     showMessage(error.message, "error");
   }
 }
 
-function getBossById(id) {
-  return currentBosses.find((boss) => boss.id === id);
-}
 
 function renderBosses(bosses) {
   const target = document.querySelector("[data-boss-list]");
@@ -36,8 +31,6 @@ function renderBosses(bosses) {
       <small>Nivel necessario ${boss.level_required} | ${boss.difficulty} | Limite: ${formatDate(boss.time_limit)}</small>
       <div class="button-row">
         <button ${boss.status !== "ativo" ? "disabled" : ""} onclick="defeatBoss('${boss.id}')">Derrotar</button>
-        <button ${boss.status !== "ativo" ? "disabled" : ""} class="danger" onclick="failBoss('${boss.id}')">Falhar</button>
-        <button class="ghost-button" onclick="deleteBoss('${boss.id}')">Excluir</button>
       </div>
     </article>
   `).join("");
@@ -55,36 +48,9 @@ async function defeatBoss(id) {
   }
 }
 
-async function failBoss(id) {
-  try {
-    const result = await apiRequest(`/boss/${id}/fail`, { method: "PATCH" });
-    showMessage(result.message, "error");
-    await loadBosses();
-    await syncSessionUser();
-  } catch (error) {
-    showMessage(error.message, "error");
-  }
-}
 
-async function deleteBoss(id) {
-  const boss = getBossById(id);
-  if (!boss) {
-    showMessage("Boss nao encontrado na lista atual.", "error");
-    return;
-  }
 
-  const confirmed = window.confirm(`Excluir o boss "${boss.name}"?`);
-  if (!confirmed) return;
 
-  try {
-    await apiRequest(`/boss/${id}`, { method: "DELETE" });
-    showMessage(`Boss "${boss.name}" excluido.`, "success");
-    await loadBosses();
-    await syncSessionUser();
-  } catch (error) {
-    showMessage(error.message, "error");
-  }
-}
 
 setInterval(() => {
   if (!document.hidden) loadBosses();

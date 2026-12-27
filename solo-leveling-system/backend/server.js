@@ -574,7 +574,7 @@ function generatedAppPage(title, message) {
         + '<header><h3>' + html(item.name) + '</h3><span class="' + itemStatusClass(item.status) + '">' + html(item.status || "ativo") + '</span></header>'
         + '<p>Penalidade: ' + html(item.penalty || "Missao de penalidade") + '</p>'
         + '<div class="chips"><span class="chip">Nivel ' + Number(item.level_required || 1) + '</span><span class="chip">' + html(item.difficulty || "normal") + '</span><span class="chip">Sem recompensa de XP</span><span class="chip">' + dateLabel(item.time_limit) + '</span></div>'
-        + '<div class="actions"><button class="button ok" data-action="defeat-boss" data-id="' + html(item.id) + '">Derrotar</button><button class="ghost-button danger" data-action="fail-boss" data-id="' + html(item.id) + '">Falhar</button><button class="ghost-button" data-action="delete-boss" data-id="' + html(item.id) + '">Excluir</button></div>'
+        + '<div class="actions"><button class="button ok" data-action="defeat-boss" data-id="' + html(item.id) + '">Derrotar</button></div>'
         + '</article>';
     }
 
@@ -696,8 +696,6 @@ function generatedAppPage(title, message) {
       if (action === "complete-challenge") request = api("/challenges/" + id + "/complete", { method: "PATCH" });
       if (action === "delete-challenge" && confirm("Excluir esta missao?")) request = api("/challenges/" + id, { method: "DELETE" });
       if (action === "defeat-boss") request = api("/boss/" + id + "/defeat", { method: "PATCH" });
-      if (action === "fail-boss") request = api("/boss/" + id + "/fail", { method: "PATCH" });
-      if (action === "delete-boss" && confirm("Excluir este boss?")) request = api("/boss/" + id, { method: "DELETE" });
       if (request) request.then(refresh).catch(function(error) { alert(error.message); });
     });
 
@@ -1152,26 +1150,7 @@ function registerFallbackRoutes() {
     res.json({ boss, player: publicUser(req.user), message: "Boss derrotado" });
   });
 
-  app.patch("/boss/:id/fail", auth, (req, res) => {
-    const boss = req.db.bosses.find((item) => item.id === req.params.id && item.user_id === req.user.id);
-    if (!boss) return res.status(404).json({ message: "Boss nao encontrado." });
-    boss.status = "falhou";
-    boss.updated_at = now();
-    req.user.xp = Math.max(req.user.xp - Math.ceil(boss.reward_xp / 2), 0);
-    req.user.rank = calculateRank(req.user.level, req.user.xp);
-    registerHistory(req.db, req.user.id, "boss_falhou", `Boss falhou: ${boss.name}.`, 0);
-    writeDb(req.db);
-    res.json({ boss, player: publicUser(req.user), message: "Boss falhou" });
-  });
 
-  app.delete("/boss/:id", auth, (req, res) => {
-    const index = req.db.bosses.findIndex((item) => item.id === req.params.id && item.user_id === req.user.id);
-    if (index === -1) return res.status(404).json({ message: "Boss nao encontrado." });
-    const [boss] = req.db.bosses.splice(index, 1);
-    registerHistory(req.db, req.user.id, "boss_excluido", `Boss excluido: ${boss.name}.`, 0);
-    writeDb(req.db);
-    res.json({ message: "Boss excluido.", boss });
-  });
 
   app.get("/history", auth, (req, res) => {
     res.json(req.db.history.filter((item) => item.user_id === req.user.id).sort((a, b) => String(b.created_at).localeCompare(String(a.created_at))));
